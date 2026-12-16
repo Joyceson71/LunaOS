@@ -485,6 +485,72 @@ mod tests {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub id: u32,
+    pub app: String,
+    pub summary: String,
+}
+pub fn notifications(text: &str) -> Option<Vec<Notice>> {
+    let parsed = Json::parse(text)?;
+    let data = member(parsed.root(), "data");
+    if data.is_null() || unsafe { json_node_get_node_type(data) } != 1 {
+        return None;
+    }
+    let mut result = Vec::new();
+    for group in rows(data).into_iter().take(100) {
+        for item in rows(group).into_iter().take(100) {
+            let Some(id) =
+                number(member(item, "id"), "data").filter(|v| (1..=i32::MAX as i64).contains(v))
+            else {
+                continue;
+            };
+            let id = id as u32;
+            if result.iter().any(|n: &Notice| n.id == id) {
+                continue;
+            }
+            let field = |name: &str| clean(&string(member(item, name), "data").unwrap_or_default());
+            let app = field("appname");
+            let summary = field("summary");
+            result.push(Notice {
+                id,
+                app: if app.is_empty() {
+                    "Application".into()
+                } else {
+                    app
+                },
+                summary: if summary.is_empty() {
+                    "Notification".into()
+                } else {
+                    summary
+                },
+            });
+            if result.len() >= 12 {
+                return Some(result);
+            }
+        }
+    }
+    Some(result)
+}
+#[cfg(test)]
+mod notification_tests {
+    use super::*;
+    #[test]
+    fn history_bounds() {
+        let data = r#"{"data":[[{"id":{"data":7},"appname":{"data":"  Ghost "},"summary":{"data":" Test  alert "}},{"id":{"data":7}},{"id":{"data":-1}},{"id":{"data":2147483648}}]]}"#;
+        assert_eq!(
+            notifications(data),
+            Some(vec![Notice {
+                id: 7,
+                app: "Ghost".into(),
+                summary: "Test alert".into()
+            }])
+        );
+        assert_eq!(notifications(r#"{"data":[]}"#), Some(vec![]));
+        assert!(notifications(r#"{"data":null}"#).is_none());
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Details {
     pub audio: String,
@@ -494,6 +560,7 @@ pub struct Details {
     pub profile: String,
     pub profiles: Vec<String>,
     pub dnd: String,
+    pub notices: Option<Vec<Notice>>,
 }
 fn clean(s: &str) -> String {
     s.split_whitespace()
@@ -582,6 +649,7 @@ impl Details {
             },
             profiles,
             dnd,
+            notices: notifications(&command(&["dunstctl", "history"])),
         }
     }
     pub fn summary(&self) -> String {
