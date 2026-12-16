@@ -2,6 +2,7 @@
 //! the UI thread, except independent JSON-GLib parsers. No Python runtime or
 //! external Cargo crates are loaded by the panel. This is NOT full Python parity.
 mod services;
+mod tray;
 use services::{Control, Details, Metrics, Privacy};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
@@ -515,6 +516,7 @@ enum Action {
     Command(&'static [&'static str]),
     Workspace(u8),
     Control(Control),
+    Tray(std::rc::Rc<tray::Tray>, String, bool),
 }
 static CONTROL_BUSY: AtomicBool = AtomicBool::new(false);
 static CONTROL_STATUS: Mutex<String> = Mutex::new(String::new());
@@ -524,6 +526,11 @@ fn control_status(value: &str) {
     }
 }
 fn launch(a: &Action) {
+    if let Action::Tray(tray, key, context) = a {
+        tray.activate(key, *context);
+        return;
+    }
+
     let argv: Vec<String> = match a {
         Action::Control(a) => match services::control_argv(*a) {
             Some(v) => v,
@@ -613,6 +620,11 @@ unsafe extern "C" fn destroyed(_: P, data: P) {
 }
 // Popover state stays on GTK's thread. The signal closure owns its box.
 struct Quick {
+    tray: Option<std::rc::Rc<tray::Tray>>,
+    tray_items: Vec<tray::Item>,
+    tray_box: P,
+    tray_rows: Vec<P>,
+    tray_activate: P,
     history: P,
     history_rows: Vec<P>,
     controls: Vec<(P, Control)>,
@@ -623,6 +635,54 @@ struct Quick {
     trace: bool,
 }
 impl Quick {
+    fn render_tray(&mut self) {
+        if self.tray_box.is_null() {
+            return;
+        }
+        unsafe {
+            self.tray_activate = NIL;
+            for widget in self.tray_rows.drain(..) {
+                gtk_widget_destroy(widget)
+            }
+            let header = gtk_label_new(c"System tray".as_ptr());
+            gtk_box_pack_start(self.tray_box, header, 0, 0, 0);
+            self.tray_rows.push(header);
+            if let Some(tray) = &self.tray {
+                for item in &self.tray_items {
+                    let row = gtk_box_new(0, 3);
+                    let name = item.key.chars().take(24).collect::<String>();
+                    let activate = button(
+                        &name,
+                        &format!("Activate {}", item.key),
+                        Action::Tray(tray.clone(), item.key.clone(), false),
+                    );
+                    if self.tray_activate.is_null() {
+                        self.tray_activate = activate
+                    }
+                    let menu = button(
+                        "Menu",
+                        "Application context menu",
+                        Action::Tray(tray.clone(), item.key.clone(), true),
+                    );
+                    gtk_box_pack_start(row, activate, 1, 1, 0);
+                    gtk_box_pack_start(row, menu, 0, 0, 0);
+                    gtk_box_pack_start(self.tray_box, row, 0, 0, 0);
+                    self.tray_rows.push(row);
+                }
+            }
+            if self.tray_rows.len() == 1 {
+                let text = if self.tray.is_some() {
+                    "No registered items"
+                } else {
+                    "Tray unavailable"
+                };
+                let label = gtk_label_new(c(text).as_ptr());
+                gtk_box_pack_start(self.tray_box, label, 0, 0, 0);
+                self.tray_rows.push(label);
+            }
+            gtk_widget_show_all(self.tray_box);
+        }
+    }
     fn render_history(&mut self) {
         if self.history.is_null() {
             return;
@@ -753,6 +813,9 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
                     0,
                 );
             }
+            q.tray_box = gtk_box_new(1, 3);
+            gtk_box_pack_start(column, q.tray_box, 0, 0, 0);
+            q.render_tray();
             q.history = gtk_box_new(1, 3);
             gtk_box_pack_start(column, q.history, 0, 0, 0);
             q.render_history();
@@ -823,9 +886,11 @@ struct Panel {
     quick_handler: usize,
     privacy: P,
     privacy_state: Privacy,
+    tray_label: P,
+    tray_count: Option<usize>,
 }
 impl Panel {
-    fn new(m: P, native: bool, trace: bool) -> Self {
+    fn new(m: P, native: bool, trace: bool, tray: Option<std::rc::Rc<tray::Tray>>) -> Self {
         unsafe {
             g_object_ref(m);
             let win = gtk_window_new(0);
@@ -925,10 +990,17 @@ impl Panel {
             gtk_box_pack_start(right, power, 0, 0, 0);
             let privacy = gtk_label_new(c"Capture ?".as_ptr());
             gtk_box_pack_start(right, privacy, 0, 0, 0);
+            let tray_label = gtk_label_new(c"Tray ?".as_ptr());
+            gtk_box_pack_start(right, tray_label, 0, 0, 0);
             let menu = gtk_button_new_with_label(c"Menu".as_ptr());
             g_object_ref(menu);
             atk_object_set_name(gtk_widget_get_accessible(menu), c"Quick settings".as_ptr());
             let mut quick = Box::new(Quick {
+                tray,
+                tray_items: Vec::new(),
+                tray_box: NIL,
+                tray_rows: Vec::new(),
+                tray_activate: NIL,
                 history: NIL,
                 history_rows: Vec::new(),
                 controls: Vec::new(),
@@ -970,6 +1042,8 @@ impl Panel {
                 quick_handler,
                 privacy,
                 privacy_state: Privacy::Unavailable,
+                tray_label,
+                tray_count: None,
             }
         }
     }
@@ -1171,6 +1245,7 @@ struct Ui {
     privacy: Arc<Mutex<Privacy>>,
     details: Arc<Mutex<Details>>,
     menu_open: Arc<AtomicBool>,
+    tray: Option<std::rc::Rc<tray::Tray>>,
 }
 impl Ui {
     fn tick(&mut self) {
@@ -1194,7 +1269,8 @@ impl Ui {
             }
             for m in monitors {
                 if !self.panels.iter().any(|p| p.monitor == m) {
-                    self.panels.push(Panel::new(m, self.native, self.trace));
+                    self.panels
+                        .push(Panel::new(m, self.native, self.trace, self.tray.clone()));
                 }
             }
             if self.style != self.state.style {
@@ -1234,6 +1310,21 @@ impl Ui {
             );
             let details = self.details.lock().map(|v| v.clone()).unwrap_or_default();
             for p in &mut self.panels {
+                let items = self.tray.as_ref().map(|t| t.items());
+                let count = items.as_ref().map(Vec::len);
+                if let Some(items) = items
+                    && p.quick.tray_items != items
+                {
+                    p.quick.tray_items = items;
+                    p.quick.render_tray();
+                }
+                if p.tray_count != count {
+                    gtk_label_set_text(
+                        p.tray_label,
+                        c(&count.map_or("Tray ?".into(), |n| format!("Tray {n}"))).as_ptr(),
+                    );
+                    p.tray_count = count;
+                }
                 p.refresh(&self.state, &time, self.trace, privacy, &details)
             }
         }
@@ -1285,6 +1376,12 @@ fn run(native: bool) -> i32 {
             privacy,
             details,
             menu_open,
+            tray: if native {
+                tray::Tray::new(std::env::var("GHOST_RUST_TRACE").as_deref() == Ok("1"))
+                    .map(std::rc::Rc::new)
+            } else {
+                None
+            },
             style: String::new(),
             native,
             trace: std::env::var("GHOST_RUST_TRACE").as_deref() == Ok("1"),
