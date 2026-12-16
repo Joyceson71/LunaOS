@@ -171,7 +171,9 @@ impl Graph {
         let array = unsafe { json_node_get_array(root) };
         for i in 0..unsafe { json_array_get_length(array) } {
             let r = unsafe { json_array_get_element(array, i) };
-            let id = number(r, "id").ok_or(())?;
+            let id = number(r, "id")
+                .filter(|v| (0..=u32::MAX as i64).contains(v))
+                .ok_or(())?;
             let info = member(r, "info");
             if info.is_null() || unsafe { json_node_get_node_type(info) } == 3 {
                 self.objects.remove(&id);
@@ -182,10 +184,26 @@ impl Graph {
             }
             let props = member(info, "props");
             let state = string(info, "state").unwrap_or_default();
+            let state = if matches!(state.as_str(), "running" | "active") {
+                state
+            } else {
+                String::new()
+            };
             let object = match string(r, "type").as_deref() {
-                Some("PipeWire:Interface:Node") => {
-                    Object::Node(state, string(props, "media.class").unwrap_or_default())
-                }
+                Some("PipeWire:Interface:Node") => Object::Node(
+                    state,
+                    string(props, "media.class")
+                        .filter(|s| {
+                            matches!(
+                                s.as_str(),
+                                "Audio/Source"
+                                    | "Video/Source"
+                                    | "Stream/Input/Audio"
+                                    | "Stream/Input/Video"
+                            )
+                        })
+                        .unwrap_or_default(),
+                ),
                 Some("PipeWire:Interface:Port") => Object::Port(truth(props, "port.monitor")),
                 Some("PipeWire:Interface:Link") => Object::Link(
                     number(info, "output-node-id"),
@@ -271,7 +289,12 @@ impl Frames {
             } else {
                 match b {
                     b'"' => self.quoted = true,
-                    b'[' | b'{' => self.depth += 1,
+                    b'[' | b'{' => {
+                        self.depth += 1;
+                        if self.depth > 64 {
+                            return Err(());
+                        }
+                    }
                     b']' | b'}' => {
                         self.depth = self.depth.checked_sub(1).ok_or(())?;
                     }
@@ -435,6 +458,14 @@ mod tests {
         g.apply(r#"[{"id":4,"info":null}]"#).unwrap();
         assert_eq!(g.state(), Privacy::Idle);
         assert!(f.push(b"{}", &mut g).is_err());
+        assert!(Frames::default().push(&[b'['; 65], &mut g).is_err());
+        assert!(g.apply(r#"[{"id":-1,"info":null}]"#).is_err());
+        assert!(g.apply(r#"[{"id":4294967296,"info":null}]"#).is_err());
+        g.apply(r#"[{"id":9,"type":"PipeWire:Interface:Node","info":{"state":"running","props":{"media.class":"unrelated metadata"}}}]"#).unwrap();
+        assert_eq!(
+            g.objects.get(&9),
+            Some(&Object::Node("running".into(), String::new()))
+        );
     }
     #[test]
     fn controls() {
