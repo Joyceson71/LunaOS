@@ -319,7 +319,7 @@ struct PollFd {
 unsafe extern "C" {
     fn poll(fds: *mut PollFd, n: usize, timeout: c_int) -> c_int;
 }
-pub fn capture_worker(shared: Arc<Mutex<Privacy>>) {
+pub fn capture_worker(shared: Arc<Mutex<Privacy>>, wake: UnixStream) {
     while !STOP.load(Ordering::Relaxed) {
         let child = Command::new("pw-dump")
             .args(["-m", "-N"])
@@ -335,20 +335,26 @@ pub fn capture_worker(shared: Arc<Mutex<Privacy>>) {
                 let start = Instant::now();
                 let mut received = false;
                 while !STOP.load(Ordering::Relaxed) {
-                    let mut fd = PollFd {
-                        fd: pipe.as_raw_fd(),
-                        events: 1,
-                        revents: 0,
+                    let mut fds = [
+                        PollFd {
+                            fd: pipe.as_raw_fd(),
+                            events: 1,
+                            revents: 0,
+                        },
+                        PollFd {
+                            fd: wake.as_raw_fd(),
+                            events: 1,
+                            revents: 0,
+                        },
+                    ];
+                    let timeout = if received {
+                        -1
+                    } else {
+                        4000i32.saturating_sub(start.elapsed().as_millis().min(4000) as i32)
                     };
-                    let ready = unsafe { poll(&mut fd, 1, 250) };
-                    if ready < 0 {
+                    let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), timeout) };
+                    if ready <= 0 || fds[1].revents != 0 || STOP.load(Ordering::Relaxed) {
                         break;
-                    }
-                    if ready == 0 {
-                        if !received && start.elapsed() > Duration::from_secs(4) {
-                            break;
-                        }
-                        continue;
                     }
                     match pipe.read(&mut buf) {
                         Ok(0) | Err(_) => break,
@@ -371,11 +377,13 @@ pub fn capture_worker(shared: Arc<Mutex<Privacy>>) {
         if let Ok(mut state) = shared.lock() {
             *state = Privacy::Unavailable
         }
-        for _ in 0..120 {
-            if STOP.load(Ordering::Relaxed) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(250));
+        let mut fd = PollFd {
+            fd: wake.as_raw_fd(),
+            events: 1,
+            revents: 0,
+        };
+        if unsafe { poll(&mut fd, 1, 30_000) } != 0 {
+            return;
         }
     }
 }

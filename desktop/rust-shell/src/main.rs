@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::{
     ffi::{CStr, CString, c_char, c_int, c_uint, c_void},
     fs,
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     ptr,
@@ -1087,7 +1087,12 @@ fn run(native: bool) -> i32 {
         let worker = thread::spawn(move || worker(tx));
         let privacy = Arc::new(Mutex::new(Privacy::Unavailable));
         let capture = privacy.clone();
-        let capture_worker = thread::spawn(move || services::capture_worker(capture));
+        let Ok((mut capture_stop, capture_wake)) = UnixStream::pair() else {
+            STOP.store(true, Ordering::Relaxed);
+            let _ = worker.join();
+            return 2;
+        };
+        let capture_worker = thread::spawn(move || services::capture_worker(capture, capture_wake));
         let details = Arc::new(Mutex::new(Details::default()));
         let menu_open = Arc::new(AtomicBool::new(false));
         let (data, opened) = (details.clone(), menu_open.clone());
@@ -1118,6 +1123,7 @@ fn run(native: bool) -> i32 {
         g_source_remove(term);
         g_source_remove(int);
         STOP.store(true, Ordering::Relaxed);
+        let _ = capture_stop.write_all(b"x");
         ui.panels.clear();
         gtk_style_context_remove_provider_for_screen(screen, provider);
         g_object_unref(provider);
