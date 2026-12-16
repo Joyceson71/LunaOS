@@ -151,17 +151,30 @@ fn c(s: &str) -> CString {
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).unwrap_or_default().trim().to_owned()
 }
+const MAX_COMMAND_OUTPUT: u64 = 2 * 1024 * 1024;
 fn command(args: &[&str]) -> String {
-    let Ok(o) = Command::new("timeout")
+    let Ok(mut child) = Command::new("timeout")
         .args(["--kill-after=1s", "2s"])
         .args(args)
+        .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
     else {
         return String::new();
     };
-    if o.status.success() && o.stdout.len() <= 2 * 1024 * 1024 {
-        String::from_utf8(o.stdout).unwrap_or_default()
+    let mut bytes = Vec::new();
+    let read_result = child
+        .stdout
+        .take()
+        .map(|stdout| stdout.take(MAX_COMMAND_OUTPUT + 1).read_to_end(&mut bytes));
+    if !matches!(read_result, Some(Ok(_))) || bytes.len() as u64 > MAX_COMMAND_OUTPUT {
+        let _ = child.kill();
+        let _ = child.wait();
+        return String::new();
+    }
+    if child.wait().is_ok_and(|s| s.success()) {
+        String::from_utf8(bytes).unwrap_or_default()
     } else {
         String::new()
     }
@@ -1161,6 +1174,12 @@ mod tests {
         assert_eq!(o[0].windows, 3);
         assert_eq!(o[0].occupied, vec![2]);
         assert!(outputs("bad", w).is_empty())
+    }
+    #[test]
+    fn command_output_bounds() {
+        assert_eq!(command(&["printf", "hello"]), "hello");
+        assert!(command(&["head", "-c", "2097153", "/dev/zero"]).is_empty());
+        assert!(command(&["false"]).is_empty());
     }
     #[test]
     fn invalid_theme() {
