@@ -505,6 +505,13 @@ enum Action {
     Workspace(u8),
     Control(Control),
 }
+static CONTROL_BUSY: AtomicBool = AtomicBool::new(false);
+static CONTROL_STATUS: Mutex<String> = Mutex::new(String::new());
+fn control_status(value: &str) {
+    if let Ok(mut status) = CONTROL_STATUS.lock() {
+        *status = value.into()
+    }
+}
 fn launch(a: &Action) {
     let argv: Vec<String> = match a {
         Action::Control(a) => match services::control_argv(*a) {
@@ -520,29 +527,46 @@ fn launch(a: &Action) {
         _ => return,
     };
     let controlled = matches!(a, Action::Control(_));
-    let _ = thread::Builder::new().spawn(move || {
-        if let Some((exe, args)) = argv.split_first()
-            && let Ok(mut p) = if controlled {
-                Command::new("timeout")
-                    .args(["--kill-after=1s", "3s"])
-                    .arg(exe)
-                    .args(args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
+    if controlled {
+        if CONTROL_BUSY
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+            .is_err()
+        {
+            return;
+        }
+        control_status("Applying…");
+    }
+    let spawned = thread::Builder::new().spawn(move || {
+        let result = argv.split_first().and_then(|(exe, args)| {
+            let mut cmd = if controlled {
+                let mut c = Command::new("timeout");
+                c.args(["--kill-after=1s", "3s"]).arg(exe);
+                c
             } else {
                 Command::new(exe)
-                    .args(args)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-            }
-        {
-            let _ = p.wait();
+            };
+            cmd.args(args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?
+                .wait()
+                .ok()
+        });
+        if controlled {
+            control_status(if result.is_some_and(|s| s.success()) {
+                "Applied"
+            } else {
+                "Control failed or unavailable"
+            });
+            CONTROL_BUSY.store(false, Ordering::Release);
         }
     });
+    if controlled && spawned.is_err() {
+        control_status("Unable to start control");
+        CONTROL_BUSY.store(false, Ordering::Release);
+    }
 }
 unsafe extern "C" fn clicked(_: P, data: P) {
     if !data.is_null() {
@@ -885,13 +909,15 @@ impl Panel {
                     println!("RUST_DETAILS {}", details.summary().replace('\n', "|"));
                 }
             }
+            let control = CONTROL_STATUS.lock().map(|s| s.clone()).unwrap_or_default();
             let summary = format!(
-                "CPU {} · RAM {}\nCPU temperature {}\n{}\n{}",
+                "CPU {} · RAM {}\nCPU temperature {}\n{}\n{}\n{}",
                 state.metrics.cpu,
                 state.metrics.memory,
                 state.metrics.temperature,
                 privacy.label(),
-                details.summary()
+                details.summary(),
+                control
             );
             if self.quick.last != summary {
                 self.quick.last = summary;
