@@ -404,6 +404,7 @@ pub enum Control {
     Media(&'static str),
     Profile(&'static str),
     Dnd(bool),
+    Notification(u32),
 }
 pub fn control_argv(a: Control) -> Option<Vec<String>> {
     let words: Vec<&str> = match a {
@@ -433,6 +434,13 @@ pub fn control_argv(a: Control) -> Option<Vec<String>> {
             vec!["powerprofilesctl", "set", s]
         }
         Control::Dnd(v) => vec!["dunstctl", "set-paused", if v { "true" } else { "false" }],
+        Control::Notification(id) if (1..=i32::MAX as u32).contains(&id) => {
+            return Some(vec![
+                "dunstctl".into(),
+                "history-pop".into(),
+                id.to_string(),
+            ]);
+        }
         _ => return None,
     };
     Some(words.into_iter().map(str::to_owned).collect())
@@ -482,6 +490,8 @@ mod tests {
         assert!(control_argv(Control::Profile("other")).is_none());
         assert!(control_argv(Control::Media("bad")).is_none());
         assert_eq!(control_argv(Control::Volume(50)).unwrap()[3], "50%");
+        assert!(control_argv(Control::Notification(0)).is_none());
+        assert_eq!(control_argv(Control::Notification(12)).unwrap()[2], "12");
     }
 }
 
@@ -679,6 +689,10 @@ impl Details {
             Control::Media(_) => ok(&self.player),
             Control::Profile(p) => self.profiles.iter().any(|v| v == p),
             Control::Dnd(_) => ok(&self.dnd),
+            Control::Notification(id) => self
+                .notices
+                .as_ref()
+                .is_some_and(|v| v.iter().any(|n| n.id == id)),
         }
     }
 }

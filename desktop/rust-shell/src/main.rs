@@ -55,6 +55,11 @@ unsafe extern "C" {
     fn gtk_widget_show_all(w: P);
     fn gtk_popover_new(relative_to: P) -> P;
     fn gtk_popover_popup(popover: P);
+    fn gtk_scrolled_window_new(h: P, v: P) -> P;
+    fn gtk_scrolled_window_set_policy(w: P, h: c_int, v: c_int);
+    fn gtk_scrolled_window_set_min_content_width(w: P, v: c_int);
+    fn gtk_scrolled_window_set_max_content_height(w: P, v: c_int);
+    fn gtk_scrolled_window_set_propagate_natural_height(w: P, v: c_int);
     fn gtk_widget_get_mapped(w: P) -> c_int;
     fn gtk_widget_set_sensitive(w: P, sensitive: c_int);
     fn gtk_widget_translate_coordinates(
@@ -602,12 +607,59 @@ unsafe extern "C" fn destroyed(_: P, data: P) {
 }
 // Popover state stays on GTK's thread. The signal closure owns its box.
 struct Quick {
+    history: P,
+    history_rows: Vec<P>,
     controls: Vec<(P, Control)>,
     details: Details,
     popover: P,
     summary: P,
     last: String,
     trace: bool,
+}
+impl Quick {
+    fn render_history(&mut self) {
+        if self.history.is_null() {
+            return;
+        }
+        unsafe {
+            for widget in self.history_rows.drain(..) {
+                gtk_widget_destroy(widget)
+            }
+            let header = gtk_label_new(c"Recent notifications".as_ptr());
+            gtk_box_pack_start(self.history, header, 0, 0, 0);
+            self.history_rows.push(header);
+            match &self.details.notices {
+                Some(rows) if !rows.is_empty() => {
+                    for notice in rows.iter().take(5) {
+                        let label = format!("{}: {}", notice.app, notice.summary);
+                        let b = button(
+                            &label.chars().take(44).collect::<String>(),
+                            &label,
+                            Action::Control(Control::Notification(notice.id)),
+                        );
+                        gtk_box_pack_start(self.history, b, 0, 0, 0);
+                        self.history_rows.push(b);
+                    }
+                }
+                other => {
+                    let label = gtk_label_new(if other.is_some() {
+                        c"No notifications".as_ptr()
+                    } else {
+                        c"History unavailable".as_ptr()
+                    });
+                    gtk_box_pack_start(self.history, label, 0, 0, 0);
+                    self.history_rows.push(label);
+                }
+            }
+            gtk_widget_show_all(self.history);
+            if self.trace {
+                println!(
+                    "RUST_NOTICE_COUNT {}",
+                    self.details.notices.as_ref().map_or(-1, |v| v.len() as i32)
+                )
+            }
+        }
+    }
 }
 unsafe extern "C" fn open_quick(button: P, data: P) {
     unsafe {
@@ -617,7 +669,13 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
             g_object_ref(q.popover);
             let column = gtk_box_new(1, 4);
             gtk_container_set_border_width(column, 8);
-            gtk_container_add(q.popover, column);
+            let scroll = gtk_scrolled_window_new(NIL, NIL);
+            gtk_scrolled_window_set_policy(scroll, 2, 1);
+            gtk_scrolled_window_set_min_content_width(scroll, 250);
+            gtk_scrolled_window_set_max_content_height(scroll, 500);
+            gtk_scrolled_window_set_propagate_natural_height(scroll, 1);
+            gtk_container_add(scroll, column);
+            gtk_container_add(q.popover, scroll);
             q.summary = gtk_label_new(c(&q.last).as_ptr());
             gtk_label_set_line_wrap(q.summary, 1);
             gtk_label_set_max_width_chars(q.summary, 32);
@@ -689,6 +747,9 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
                     0,
                 );
             }
+            q.history = gtk_box_new(1, 3);
+            gtk_box_pack_start(column, q.history, 0, 0, 0);
+            q.render_history();
             if q.trace {
                 println!("RUST_QUICK_CREATED")
             }
@@ -809,6 +870,8 @@ impl Panel {
             g_object_ref(menu);
             atk_object_set_name(gtk_widget_get_accessible(menu), c"Quick settings".as_ptr());
             let mut quick = Box::new(Quick {
+                history: NIL,
+                history_rows: Vec::new(),
                 controls: Vec::new(),
                 details: Details::default(),
                 popover: NIL,
@@ -901,7 +964,11 @@ impl Panel {
                 self.battery = state.battery.clone()
             }
             if self.quick.details != *details {
+                let history_changed = self.quick.details.notices != details.notices;
                 self.quick.details = details.clone();
+                if history_changed {
+                    self.quick.render_history()
+                }
                 for (b, a) in &self.quick.controls {
                     gtk_widget_set_sensitive(*b, details.supports(*a) as i32);
                 }
