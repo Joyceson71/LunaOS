@@ -55,6 +55,9 @@ unsafe extern "C" {
     fn gtk_widget_show_all(w: P);
     fn gtk_popover_new(relative_to: P) -> P;
     fn gtk_popover_popup(popover: P);
+    fn gtk_calendar_new() -> P;
+    fn gtk_calendar_select_month(calendar: P, month: c_uint, year: c_uint) -> c_int;
+    fn gtk_calendar_select_day(calendar: P, day: c_uint);
     fn gtk_scrolled_window_new(h: P, v: P) -> P;
     fn gtk_scrolled_window_set_policy(w: P, h: c_int, v: c_int);
     fn gtk_scrolled_window_set_min_content_width(w: P, v: c_int);
@@ -128,6 +131,9 @@ unsafe extern "C" {
     fn g_date_time_new_now_local() -> P;
     fn g_date_time_format(dt: P, format: S) -> *mut c_char;
     fn g_date_time_unref(dt: P);
+    fn g_date_time_get_year(dt: P) -> c_int;
+    fn g_date_time_get_month(dt: P) -> c_int;
+    fn g_date_time_get_day_of_month(dt: P) -> c_int;
     fn g_free(p: P);
 }
 #[link(name = "atk-1.0")]
@@ -764,6 +770,40 @@ unsafe extern "C" fn open_quick(button: P, data: P) {
 fn super_button(label: &str, name: &str, action: Action) -> P {
     button(label, name, action)
 }
+struct Calendar {
+    popover: P,
+    calendar: P,
+    trace: bool,
+}
+unsafe extern "C" fn open_calendar(button: P, data: P) {
+    unsafe {
+        let state = &mut *data.cast::<Calendar>();
+        if state.popover.is_null() {
+            state.popover = gtk_popover_new(button);
+            g_object_ref(state.popover);
+            state.calendar = gtk_calendar_new();
+            gtk_container_add(state.popover, state.calendar);
+            if state.trace {
+                println!("RUST_CALENDAR_CREATED")
+            }
+        }
+        let now = g_date_time_new_now_local();
+        if !now.is_null() {
+            gtk_calendar_select_month(
+                state.calendar,
+                (g_date_time_get_month(now) - 1) as u32,
+                g_date_time_get_year(now) as u32,
+            );
+            gtk_calendar_select_day(state.calendar, g_date_time_get_day_of_month(now) as u32);
+            g_date_time_unref(now);
+        }
+        gtk_widget_show_all(state.popover);
+        gtk_popover_popup(state.popover);
+        if state.trace {
+            println!("RUST_CALENDAR_OPEN")
+        }
+    }
+}
 struct Panel {
     destroyed: Box<bool>,
     destroy_handler: usize,
@@ -771,6 +811,8 @@ struct Panel {
     win: P,
     apps: P,
     clock: P,
+    calendar: Box<Calendar>,
+    calendar_handler: usize,
     power: P,
     spaces: Vec<P>,
     last: Option<Output>,
@@ -856,7 +898,24 @@ impl Panel {
                     b
                 })
                 .collect();
-            let clock = gtk_label_new(c"--:--".as_ptr());
+            let clock = gtk_button_new_with_label(c"--:--".as_ptr());
+            g_object_ref(clock);
+            atk_object_set_name(gtk_widget_get_accessible(clock), c"Calendar".as_ptr());
+            let mut calendar = Box::new(Calendar {
+                popover: NIL,
+                calendar: NIL,
+                trace,
+            });
+            let calendar_handler = g_signal_connect_data(
+                clock,
+                c"clicked".as_ptr(),
+                std::mem::transmute::<unsafe extern "C" fn(P, P), unsafe extern "C" fn()>(
+                    open_calendar,
+                ),
+                (&mut *calendar as *mut Calendar).cast(),
+                None,
+                0,
+            );
             gtk_box_set_center_widget(root, clock);
             let power = button(
                 "Power",
@@ -899,6 +958,8 @@ impl Panel {
                 win,
                 apps,
                 clock,
+                calendar,
+                calendar_handler,
                 power,
                 spaces,
                 last: None,
@@ -1051,8 +1112,21 @@ impl Panel {
                     );
                 }
             }
+            if trace && gtk_widget_get_mapped(self.clock) != 0 {
+                let (mut x, mut y) = (0, 0);
+                if gtk_widget_translate_coordinates(self.clock, self.win, 0, 0, &mut x, &mut y) != 0
+                {
+                    println!(
+                        "RUST_CLOCK_RECT {} {} {} {}",
+                        x,
+                        y,
+                        gtk_widget_get_allocated_width(self.clock),
+                        gtk_widget_get_allocated_height(self.clock)
+                    );
+                }
+            }
             if self.time != clock {
-                gtk_label_set_text(self.clock, c(clock).as_ptr());
+                gtk_button_set_label(self.clock, c(clock).as_ptr());
                 self.time = clock.into()
             }
         }
@@ -1067,6 +1141,14 @@ impl Drop for Panel {
             if g_signal_handler_is_connected(self.menu, self.quick_handler) != 0 {
                 g_signal_handler_disconnect(self.menu, self.quick_handler);
             }
+            if g_signal_handler_is_connected(self.clock, self.calendar_handler) != 0 {
+                g_signal_handler_disconnect(self.clock, self.calendar_handler)
+            }
+            if !self.calendar.popover.is_null() {
+                gtk_widget_destroy(self.calendar.popover);
+                g_object_unref(self.calendar.popover)
+            }
+            g_object_unref(self.clock);
             g_object_unref(self.menu);
             if !self.quick.popover.is_null() {
                 gtk_widget_destroy(self.quick.popover);
