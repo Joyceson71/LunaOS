@@ -27,7 +27,7 @@ check() {
 }
 
 echo "=================================="
-echo " GhostOS Release Validation"
+echo " Luna OS Release Validation"
 echo "=================================="
 
 check "Managed profile consistency" python scripts/sync-profile.py
@@ -38,7 +38,7 @@ check "GhostPkg planning fixtures" python -B scripts/check-ghostpkg.py
 
 # 1. SYSTEM IDENTITY
 
-check "GhostOS identity" \
+check "Luna OS compatibility ID" \
     grep -Fxq 'ID=ghostos' "$AIROOT/etc/os-release"
 
 check "Release metadata" \
@@ -160,7 +160,7 @@ check "GRUB configuration" \
 check "GRUB isolated deployment and rollback" python scripts/check-grub-deploy.py
 check "GRUB preview integrity and native decoder guard" python scripts/check-grub-preview.py
 
-check "GhostGRUB theme" \
+check "Luna OS GRUB theme" \
     test -s "$PROFILE/grub/themes/obsidian/theme.txt"
 
 check "Installed GRUB theme" \
@@ -210,6 +210,7 @@ print("Required installation jobs present")
 PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
+check "Luna OS boot identity and compatibility" python -B scripts/check-luna-boot-branding.py
 check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
 check "Theme staging and rollback" python -B scripts/check-theme-transaction.py

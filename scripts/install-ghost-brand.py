@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Install only GhostOS branding assets, with backup and rollback on handled errors."""
+"""Install only Luna OS branding assets, with backup and rollback on handled errors."""
 import os
 from pathlib import Path
 import shutil
@@ -18,10 +18,10 @@ def files(repo):
         "usr/share/sddm/themes/ghostos/logo.png":brand/"sddm/ghostos/logo.png",
         "usr/share/plymouth/themes/ghostos/logo.png":brand/"plymouth/ghostos/logo.png",
     }
-    for component, names in (("sddm", ("Main.qml","celestial.png","celestial-emblem.png","visitor.png")), ("plymouth", ("ghostos.script","celestial-emblem.png","visitor.png","track.png","progress.png"))):
+    for component, names in (("sddm", ("metadata.desktop","Main.qml","celestial.png","celestial-emblem.png","visitor.png")), ("plymouth", ("ghostos.plymouth","ghostos.script","celestial-emblem.png","visitor.png","track.png","progress.png"))):
         for name in names:
             result[f"usr/share/{component}/themes/ghostos/{name}"]=brand/component/"ghostos"/name
-    for name in ("background.png","theme.txt","celestial-emblem.png",*(f"{prefix}_{slice}.png" for prefix in ("panel","select","scroll_track","scroll_thumb") for slice in ("nw","n","ne","w","c","e","sw","s","se"))):
+    for name in ("background.png","theme.txt","ghostos-16.pf2","ghostos-20.pf2","ghostos-32.pf2","celestial-emblem.png",*(f"{prefix}_{slice}.png" for prefix in ("panel","select","scroll_track","scroll_thumb") for slice in ("nw","n","ne","w","c","e","sw","s","se"))):
         result["usr/share/grub/themes/obsidian/"+name]=brand/"grub/obsidian"/name
     for name in ("index.theme",*("cursors/"+n for n in ("left_ptr","default","arrow","top_left_arrow"))):
         result["usr/share/icons/GhostOS/"+name]=brand/"cursors/GhostOS"/name
@@ -162,7 +162,7 @@ if __name__=="__main__":
     if os.geteuid()!=0:
         raise SystemExit("Administrator access required. Run the reviewed script with ghost or sudo.")
     if Path("/etc/ghostos-install-state").read_text().strip()!="installed" or Path("/run/archiso/bootmnt").exists():
-        raise SystemExit("Installed GhostOS required.")
+        raise SystemExit("Installed Luna OS required.")
     signal.signal(signal.SIGTERM,interrupted)
     deploy(Path("/"),REPO)
     print("No boot files, sudo policy, passwords or services changed. Plymouth needs a separately validated initramfs rebuild.")

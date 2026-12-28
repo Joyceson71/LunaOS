@@ -12,6 +12,16 @@ with tempfile.TemporaryDirectory() as t:
     p=target/"usr/share/pixmaps/ghostos.svg"
     p.parent.mkdir(parents=True)
     p.write_bytes(b"old logo")
+    # Upgrade an older install, not just a clean sandbox. Missing files must
+    # be removed on failure; the old login and splash names must survive.
+    metadata = ("usr/share/sddm/themes/ghostos/metadata.desktop",
+                "usr/share/plymouth/themes/ghostos/ghostos.plymouth")
+    fonts = [f"usr/share/grub/themes/obsidian/ghostos-{size}.pf2" for size in (16, 20, 32)]
+    old = b"Name=Luna OS Phantom\n"
+    for name in metadata:
+        (target/name).parent.mkdir(parents=True)
+        (target/name).write_bytes(old)
+
     def fail(path,data,mode,gid):
         if path.name=="logo.txt":
             raise OSError("injected failure")
@@ -39,8 +49,25 @@ with tempfile.TemporaryDirectory() as t:
         signal.signal(signal.SIGTERM,previous)
     assert p.read_bytes()==b"old logo"
     assert not (target/"usr/share/ghostos/branding/logo.txt").exists()
+    def fail_after_fonts(path,data,mode,gid):
+        m.write_file(path,data,mode,gid)
+        if path.name == "ghostos-32.pf2":
+            raise OSError("injected boot theme update failure")
+    try:
+        m.deploy(target,root,fail_after_fonts)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("Expected boot theme update failure")
+    assert all((target/name).read_bytes() == old for name in metadata)
+    assert all(not (target/name).exists() for name in fonts)
     backup=m.deploy(target,root)
     assert (backup/"usr/share/pixmaps/ghostos.svg").read_bytes()==b"old logo"
+    for name in metadata:
+        assert (backup/name).read_bytes() == old
+        assert b"Name=Luna OS Faithful Witness" in (target/name).read_bytes()
+    for name in fonts:
+        assert (target/name).read_bytes() == (root/"branding/grub/obsidian"/Path(name).name).read_bytes()
     for name,src in m.files(root).items():
         assert (target/name).read_bytes()==src.read_bytes()
     p.unlink()

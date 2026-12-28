@@ -16,7 +16,7 @@ strings:
     versionedName: Luna OS Faithful Witness
     shortVersionedName: Luna OS Faithful Witness
     bootloaderEntryName: Luna OS
-    productUrl: https://github.com/Joyceson71/GhostOS
+    productUrl: https://github.com/Joyceson71/LunaOS
 
 images:
     productIcon: logo.png

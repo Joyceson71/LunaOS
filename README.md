@@ -4,12 +4,12 @@
 
 # Luna OS
 
-Luna OS is a faith-inspired personal Linux distribution. For compatibility, the former project name and legacy identifiers remain in package names, commands, some application search labels, configuration paths, device identifiers, documentation filenames and repository URLs.
+Luna OS is a faith-inspired personal Linux distribution. For compatibility, the former project name and legacy identifiers remain in package names, commands, some application search labels, configuration paths, device identifiers, and documentation filenames.
 
 **A faith-inspired, lightweight, keyboard-driven Arch Linux experience.**
 
 [![Development version](https://img.shields.io/badge/development-0.6.0--alpha-66D9E8?style=flat-square)](docs/releases/0.6.0-alpha.md)
-[![Published alpha](https://img.shields.io/badge/download-0.5.1--alpha-A78BFA?style=flat-square)](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha)
+[![Published alpha](https://img.shields.io/badge/download-0.5.1--alpha-A78BFA?style=flat-square)](https://github.com/Joyceson71/LunaOS/releases/tag/v0.5.1-alpha)
 ![Architecture](https://img.shields.io/badge/architecture-x86__64-172638?style=flat-square)
 ![Base](https://img.shields.io/badge/base-Arch%20Linux-1793D1?style=flat-square)
 ![Desktop](https://img.shields.io/badge/desktop-Hyprland-0B1220?style=flat-square)
@@ -90,8 +90,8 @@ See [release readiness](docs/RELEASE-READINESS.md) for remaining gates.
 
 | Channel | Version | Status |
 | --- | --- | --- |
-| [Published release](https://github.com/Joyceson71/GhostOS/releases/tag/v0.5.1-alpha) | 0.5.1 Alpha | Experimental pre-release |
-| [Development branch](https://github.com/Joyceson71/GhostOS/tree/main) | 0.6.0 Alpha (proposed) | Local qualification; distribution build blocked |
+| [Published release](https://github.com/Joyceson71/LunaOS/releases/tag/v0.5.1-alpha) | 0.5.1 Alpha | Experimental pre-release |
+| [Development branch](https://github.com/Joyceson71/LunaOS/tree/main) | 0.6.0 Alpha (proposed) | Local qualification; distribution build blocked |
 
 The published 0.5.1 Alpha ISO is split into two parts because of the
 release asset size limit. Download **both numbered parts**, the signed
@@ -204,7 +204,7 @@ Review the source and make a backup before applying changes. Do not install
 unsigned candidate packages or bypass signature checks.
 
 ```bash
-cd ~/GhostOS
+cd ~/LunaOS
 git pull --ff-only origin main
 bash scripts/validate-release.sh --source-only
 ```
@@ -250,8 +250,8 @@ repositories mean recorded build inputs provide traceability, not
 bit-for-bit reproducibility.
 
 ```bash
-git clone https://github.com/Joyceson71/GhostOS.git
-cd GhostOS
+git clone https://github.com/Joyceson71/LunaOS.git
+cd LunaOS
 git submodule update --init pkgbuilds/calamares
 bash scripts/check-build-host.sh
 ```
@@ -339,7 +339,7 @@ and redistribution review is still required.
 
 ## Contributing
 
-Report reproducible issues through [GitHub Issues](https://github.com/Joyceson71/GhostOS/issues).
+Report reproducible issues through [GitHub Issues](https://github.com/Joyceson71/LunaOS/issues).
 Include the Luna OS version, source commit, relevant hardware, exact
 reproduction steps and sanitized logs. Never include passwords or private
 keys.

@@ -224,7 +224,7 @@ if __name__ == "__main__":
     if os.geteuid() != 0:
         parser.error("Administrator access required")
     if Path("/etc/ghostos-install-state").read_text().strip() != "installed" or Path("/run/archiso/bootmnt").exists():
-        parser.error("Run on installed GhostOS, not live media")
+        parser.error("Run on installed Luna OS, not live media")
     signal.signal(signal.SIGTERM, interrupted)
     try:
         deploy(Path("/"), REPO, args.action)

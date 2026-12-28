@@ -21,7 +21,7 @@ if [[ -s /etc/crypttab ]] && grep -Eq "^[[:space:]]*[^#[:space:]]" /etc/crypttab
     exit 1
 fi
 
-echo "Finalizing installed GhostOS"
+echo "Finalizing installed Luna OS"
 
 # Calamares has already selected and generated the installed locale.
 if [[ -f /etc/locale.conf ]]; then
@@ -124,7 +124,7 @@ GRUB_DEFAULT=0
 # Keep stock Linux primary until candidate installed/hardware acceptance.
 GRUB_TOP_LEVEL="/boot/vmlinuz-linux"
 GRUB_TIMEOUT=3
-GRUB_DISTRIBUTOR="GhostOS"
+GRUB_DISTRIBUTOR="Luna OS"
 GRUB_TIMEOUT_STYLE=menu
 GRUB_GFXMODE=1920x1080,1280x800,1280x720,1024x768,800x600,640x480,auto
 GRUB_THEME="/usr/share/grub/themes/obsidian/theme.txt"
@@ -133,7 +133,7 @@ GRUB_CMDLINE_LINUX=""
 GRUB_DISABLE_RECOVERY=false
 export GRUB_CMDLINE_LINUX_RECOVERY="systemd.unit=multi-user.target"
 GRUB_DISABLE_OS_PROBER=true
-# Keep the installed menu focused on GhostOS and firmware settings.
+# Keep the installed menu focused on Luna OS and firmware settings.
 GRUB_DISABLE_BOOTNEXT=true
 GRUB
 
@@ -186,4 +186,4 @@ systemctl --root=/ set-default graphical.target
 
 echo "installed" > /etc/ghostos-install-state
 
-echo "[OK] GhostOS installed system prepared"
+echo "[OK] Luna OS installed system prepared"

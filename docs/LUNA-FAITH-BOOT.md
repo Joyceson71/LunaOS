@@ -13,8 +13,18 @@ its canonical copy lives at branding/boot/faithful-witness.jpg.
 - SDDM has a one-time background fade, scripture, clock, and the same login,
   session selection and power controls. It does not run a live wallpaper loop.
 - Legacy BIOS Syslinux and Calamares use matching colors and Luna branding.
-- Legacy directory names and filenames are intentionally retained for existing
-  references. This does not reinstall GRUB or change the running kernel.
+- New installations use `Luna OS` as the GRUB distributor and `LunaOS` as
+  Calamares' UEFI loader ID. This can affect the EFI directory on a **new**
+  install. It does not rename existing firmware entries. The ISO GRUB,
+  loopback, BIOS and alternate UEFI entries use Luna OS labels. The default,
+  kernel paths, arguments, recovery targets and theme identifiers are unchanged.
+- Legacy directory names and filenames remain for compatibility. No installed
+  bootloader or running kernel is changed by these source edits.
+
+For existing installations the branding helper now backs up and copies the
+SDDM and Plymouth theme metadata and all three GRUB fonts with the artwork.
+This does not activate a GRUB theme, regenerate an initramfs or update console
+banners. A separate, reviewed deployment is required for those steps.
 
 ## Reproduce (repository only)
 
@@ -26,6 +36,8 @@ Run from the isolated worktree, with Pillow, GRUB tools, QEMU, OVMF and mtools:
     python3 scripts/check-grub-theme.py
     python3 scripts/check-grub-preview.py
     python3 scripts/check-grub-deploy.py
+    python3 scripts/check-luna-boot-branding.py
+    python3 scripts/check-brand-install.py
     grub-script-check iso/ghostos/grub/grub.cfg
     grub-script-check iso/ghostos/grub/loopback.cfg
     python3 scripts/test-grub-visitor-vm.py --screenshot /tmp/luna-grub.ppm

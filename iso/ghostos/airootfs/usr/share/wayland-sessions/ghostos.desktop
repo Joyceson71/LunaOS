@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Luna OS (Hyprland)
-Comment=Luna OS Obsidian desktop
+Comment=Luna OS Hyprland desktop
 Exec=/usr/local/bin/ghostos-session
 TryExec=/usr/local/bin/ghostos-session
 Type=Application

@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import re
 import socket
 from pathlib import Path
 import shutil
@@ -83,9 +84,11 @@ def boot_case(valid, screenshot=None, compact=False):
                 "set gfxmode=640x480",
             )
             assert "set gfxmode=640x480" in graphics
-            for label in ("Luna Kernel Live (development candidate)", "Text recovery",
-                          "Accessibility mode", "Memory test", "Firmware settings",
-                          "Shut down", "Restart"):
+            # Only copy display text, never executable commands, from the ISO.
+            source = (REPO / "iso/ghostos/grub/grub.cfg").read_text()
+            labels = re.findall(r'^menuentry "([^"]+)"', source, re.M)
+            assert len(labels) == 4 and all("'" not in label for label in labels)
+            for label in (*labels[1:], "Memory test", "Firmware settings", "Shut down", "Restart"):
                 extra_entries += (f"\nmenuentry '{label}' {{\n"
                                   " terminal_output serial\n"
                                   " echo GHOSTOS_SMOKE_WRONG_ENTRY\n halt\n}\n")
