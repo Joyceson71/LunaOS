@@ -71,7 +71,7 @@ Rectangle {
             return
         authenticationPending = true
         statusMessage = "Authenticating…"
-        sddm.login(username.text, password.text, sessions.currentIndex)
+        sddm.login(username.text.trim(), password.text, sessions.currentIndex)
     }
 
     Component.onCompleted: Qt.callLater(focusCredentials)
@@ -220,8 +220,19 @@ Rectangle {
                 Layout.preferredHeight: Math.max(36, 54 * root.s)
                 model: sessionModel
                 textRole: "name"
-                currentIndex: count > 0 ? (sessionModel.lastIndex >= 0
-                    && sessionModel.lastIndex < count ? sessionModel.lastIndex : 0) : -1
+                currentIndex: {
+                    if (count === 0)
+                        return -1
+                    const remembered = sessionModel.lastIndex
+                    if (remembered >= 0 && remembered < count)
+                        return remembered
+                    // A fresh installation may list generic Hyprland first.
+                    const luna = find("Luna OS (Hyprland)", Qt.MatchExactly)
+                    if (luna >= 0)
+                        return luna
+                    const legacy = find("Luna OS", Qt.MatchExactly)
+                    return legacy >= 0 ? legacy : 0
+                }
                 enabled: !root.authenticationPending && count > 0
                 Accessible.name: "Desktop session"
                 font.family: "Noto Sans"

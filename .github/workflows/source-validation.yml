@@ -1,4 +1,4 @@
-name: GhostOS source validation
+name: Luna OS source validation
 
 on:
   push:

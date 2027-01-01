@@ -91,6 +91,14 @@ def plan(root, repo):
             if not data:
                 raise ValueError("Empty theme asset: " + name)
             targets[name] = data
+    # Preserve session identifiers and commands. Only update the known
+    # descriptive string on installations that predate the Luna theme.
+    session = "usr/share/wayland-sessions/ghostos.desktop"
+    if (root / session).exists():
+        data = read(root, session)[0]
+        if b"Name=Luna OS (Hyprland)" in data.splitlines():
+            targets[session] = data.replace(b"Comment=Luna OS Obsidian desktop\n",
+                                            b"Comment=Luna OS Hyprland desktop\n")
     for name in BANNERS:
         data = read(root, name)[0]
         updated = data.replace(b"G H O S T O S", b"L U N A  O S")

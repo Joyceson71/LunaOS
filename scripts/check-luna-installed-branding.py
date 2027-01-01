@@ -47,6 +47,11 @@ for legacy in (True, False):
             path.write_bytes(data)
 
         put("etc/ghostos-install-state", b"installed\n")
+        session = "usr/share/wayland-sessions/ghostos.desktop"
+        old_session = (b"[Desktop Entry]\nName=Luna OS (Hyprland)\n"
+                       b"Comment=Luna OS Obsidian desktop\nExec=/usr/local/bin/ghostos-session\n")
+        put(session, old_session)
+
         put("etc/issue", b"  L U N A  O S\n  Obsidian Edition\n")
         put("etc/issue.net", b"  G H O S T O S\n  Obsidian Edition\n")
         put("etc/motd", b"Welcome to Luna OS 0.5.2-alpha\n")
@@ -82,6 +87,8 @@ for legacy in (True, False):
             raise AssertionError("Expected failure")
         assert m.snapshot(dest, targets) == before
         backup = m.apply(dest, root)
+        assert (backup / session).read_bytes() == old_session
+        assert (dest / session).read_bytes() == old_session.replace(b"Obsidian desktop", b"Hyprland desktop")
         assert (backup / m.MENUS[2]).read_bytes() == active
         assert (dest / m.MENUS[2]).read_bytes() == active.replace(b"GhostOS Linux", b"Luna OS Linux")
         assert (dest / m.MENUS[2]).stat().st_mode & 0o777 == 0o600

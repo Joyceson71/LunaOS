@@ -81,6 +81,7 @@ Item {
             let button = item("signIn")
             let sessions = item("sessions")
             verify(user !== null && pass !== null && button !== null)
+            user.text = "  fixture  "
             pass.text = "not-a-real-password"
             sessions.currentIndex = 1
             mouseClick(button)
@@ -123,6 +124,26 @@ Item {
             compare(item("loginStatus").text, "No desktop session available.")
         }
 
+        function test_sessionPreference() {
+            loader.active = false
+            sessionModel.clear()
+            sessionModel.append({name: "Hyprland"})
+            sessionModel.append({name: "Luna OS (Hyprland)"})
+            sessionModel.append({name: "Recovery desktop"})
+            sessionModel.lastIndex = -1
+            loader.active = true
+            tryCompare(loader, "status", Loader.Ready)
+            let sessions = item("sessions")
+            tryCompare(sessions, "currentIndex", 1)
+            sessionModel.lastIndex = 2
+            tryCompare(sessions, "currentIndex", 2)
+            sessionModel.lastIndex = 42
+            tryCompare(sessions, "currentIndex", 1)
+            sessions.currentIndex = 0
+            loader.item.authenticate()
+            compare(sddm.selectedSession, 0)
+        }
+
         function test_powerCapability() {
             sddm.canPowerOff = false
             sddm.canReboot = false
@@ -132,7 +153,7 @@ Item {
         }
 
         function test_layoutSizes() {
-            for (let dimensions of [[640,480], [800,600], [1280,720], [1920,1080], [360,640], [800,360]]) {
+            for (let dimensions of [[640,480], [800,600], [1280,720], [1366,768], [1920,1080], [360,640], [800,360]]) {
                 harness.width = dimensions[0]
                 harness.height = dimensions[1]
                 wait(30)
