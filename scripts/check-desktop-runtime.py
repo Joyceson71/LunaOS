@@ -151,6 +151,28 @@ def main(out):
             run(shell,"restart")
             wait_for(lambda:panel_pid("waybar") and panel_pid("waybar")!=old)
             print("PASS actual Waybar restart",flush=True)
+            # These files belong to the disposable nested session, never the host.
+            # An invalid config must not leave the user with a blank desktop.
+            bar_config = config / "waybar/config.jsonc"
+            saved = bar_config.read_bytes()
+            broken = b'{"modules-left": ['
+            bar_config.write_bytes(broken)
+            old = panel_pid("waybar")
+            try:
+                run(shell, "restart")
+                wait_for(lambda: "Starting Luna OS recovery bar" in
+                         (base/"state/ghostos/desktop.log").read_text())
+                mapped = wait_for(lambda: surfaces("waybar") if panel_pid("waybar") != old else None)
+                assert bar_config.read_bytes() == broken
+                assert all(s["h"] >= 36 for s in mapped)
+                shot("waybar-recovery")
+            finally:
+                bar_config.write_bytes(saved)
+            old = panel_pid("waybar")
+            run(shell, "normal")
+            wait_for(lambda: panel_pid("waybar") and panel_pid("waybar") != old)
+            assert bar_config.read_bytes() == saved
+            print("PASS actual Waybar recovery layout and normal return", flush=True)
             idle_fixture=launch("wayland-idle-fixture",[sys.executable,"-B",str(ROOT/"scripts/check-native-wayland-idle.py")])
             assert idle_fixture.wait(timeout=20)==0,(out/"wayland-idle-fixture.log").read_text()
             print((out/"wayland-idle-fixture.log").read_text(),flush=True)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Isolated shell supervisor test; no access to the running desktop."""
 import os
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -22,7 +23,28 @@ with tempfile.TemporaryDirectory() as temp:
         p=scripts/name;p.write_text(body);p.chmod(0o755)
     fake("pgrep","#!/bin/sh\nexit 1\n")
     fake("dunst","#!/bin/sh\nexit 0\n")
-    fake("waybar","#!"+sys.executable+"\nimport os,time\nwith open(os.environ['EVENTS'],'a') as f:f.write('waybar\\n')\nwhile True:time.sleep(.1)\n")
+    fake("waybar", "#!"+sys.executable+"""
+import json, os, sys, time
+from pathlib import Path
+events = Path(os.environ["EVENTS"])
+if sys.argv[1:]:
+    assert sys.argv[1::2] == ["-c", "-s"]
+    config, css = map(Path, sys.argv[2::2])
+    assert config.parent == css.parent and config.parent.parent == Path(os.environ["XDG_RUNTIME_DIR"])
+    assert config.parent.stat().st_mode & 0o077 == 0
+    bar = json.loads(config.read_text())
+    assert bar["layer"] == "top" and bar["exclusive"] and bar["modules-center"] == ["clock"]
+    assert bar["custom/luna"]["format"].startswith("Luna OS")
+    assert "exec" not in config.read_text() and "background-color: #101923" in css.read_text()
+    event = "rescue"
+elif (events.parent/"failed-config").exists():
+    with events.open("a") as f: f.write("failed\\n")
+    sys.exit(1)
+else:
+    event = "waybar"
+with events.open("a") as f: f.write(event + "\\n")
+while True: time.sleep(.1)
+""")
     fake("python","#!/bin/sh\nif [ \"$1\" = -c ]; then exit 0; fi\nprintf 'native\\n' >> \"$EVENTS\"\nexit 7\n")
     events=base/"events";events.touch()
     env=dict(os.environ,PATH=str(scripts)+":"+os.environ["PATH"],XDG_RUNTIME_DIR=str(runtime),
@@ -48,9 +70,33 @@ with tempfile.TemporaryDirectory() as temp:
         assert (config/"ghostos/shell-mode").read_text().strip()=="classic"
         call("fallback")
         wait_for(lambda:events.read_text().count("waybar")==4)
+        user_bar = config/"waybar"
+        user_bar.mkdir()
+        (user_bar/"config.jsonc").write_text("broken input\n")
+        (user_bar/"style.css").write_text("custom style\n")
+        before = {p.name:p.read_bytes() for p in user_bar.iterdir()}
+        broken = base/"failed-config"
+        broken.touch()
+        call("restart")
+        wait_for(lambda:events.read_text().count("rescue")==1)
+        assert events.read_text().splitlines()[-3:] == ["failed", "failed", "rescue"]
+        assert {p.name:p.read_bytes() for p in user_bar.iterdir()} == before
+        assert (config/"ghostos/shell-mode").read_text().strip()=="classic"
+        call("start")
+        assert events.read_text().count("rescue")==1
+        broken.unlink()
+        call("normal")
+        wait_for(lambda:events.read_text().count("waybar")==5)
+        call("rescue")
+        wait_for(lambda:events.read_text().count("rescue")==2)
+        assert "Requested session mode: rescue" in call("status").stdout
+        call("normal")
+        wait_for(lambda:events.read_text().count("waybar")==6)
+        assert {p.name:p.read_bytes() for p in user_bar.iterdir()} == before
     finally:
         proc.terminate()
         try:proc.wait(timeout=5)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
     assert not list(runtime.glob("ghost-shell-*.pid"))
-print("Shell singleton, restart, failed native trial, Waybar fallback and cleanup passed.")
+    assert not list(runtime.glob("ghost-shell-*.rescue.*"))
+print("Shell singleton, restart, native fallback, Waybar auto/manual recovery, config preservation and cleanup passed.")

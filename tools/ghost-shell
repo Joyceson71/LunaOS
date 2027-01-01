@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One supervised panel; persistent native mode requires explicit opt-in.
 set -uo pipefail
-[[ -f /etc/ghostos-release ]] || { echo "GhostOS required."; exit 1; }
+[[ -f /etc/ghostos-release ]] || { echo "Luna OS required."; exit 1; }
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ghostos"
 RUNTIME="${XDG_RUNTIME_DIR:-}"
@@ -10,7 +10,7 @@ RUNTIME="${XDG_RUNTIME_DIR:-}"
 process_helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/../config/ghostos/session-process.sh"
 if [[ ! -r "$process_helper" ]]; then process_helper=/usr/share/ghostos/desktop-defaults/config/ghostos/session-process.sh; fi
 if [[ ! -r "$process_helper" ]]; then process_helper="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/session-process.sh"; fi
-[[ -r "$process_helper" ]] || { echo "GhostOS session helper missing." >&2; exit 1; }
+[[ -r "$process_helper" ]] || { echo "Luna OS session helper missing." >&2; exit 1; }
 source "$process_helper"
 DIR="$CONFIG/ghostos"
 mkdir -p "$STATE" "$DIR"
@@ -34,7 +34,25 @@ preference() {
 mode() {
     local m
     m=$(cat "$REQUEST" 2>/dev/null || preference)
-    [[ "$m" == native ]] && echo native || echo classic
+    case "$m" in native|rescue) echo "$m" ;; *) echo classic ;; esac
+}
+prepare_rescue() {
+    # Keep the recovery bar independent of the user's CSS, modules and scripts.
+    [[ -n "$rescue_dir" ]] && return 0
+    rescue_dir=$(mktemp -d "$RUNTIME/ghost-shell-$display_id.rescue.XXXXXXXX") || return 1
+    cat > "$rescue_dir/config.json" <<'JSON' || return 1
+{
+    "layer": "top", "position": "top", "exclusive": true, "height": 36,
+    "modules-left": ["custom/luna"], "modules-center": ["clock"],
+    "custom/luna": {"format": "Luna OS · Recovery", "tooltip": false},
+    "clock": {"format": "{:%H:%M}", "tooltip": false}
+}
+JSON
+    cat > "$rescue_dir/style.css" <<'CSS' || return 1
+window#waybar { background-color: #101923; color: #f4eee3; }
+label { font-family: sans-serif; font-size: 14px; padding: 0 12px; }
+#custom-luna { color: #ebd4a3; }
+CSS
 }
 signal_supervisor() {
     local pid stamp actual
@@ -72,17 +90,21 @@ case "${1:-start}" in
             mv -f -- "$LOG" "$LOG.1"
         fi
         exec >>"$LOG" 2>&1
-        echo "=== GhostShell $(date -Is) ==="
+        echo "=== Luna OS desktop $(date -Is) ==="
         if ! ghost_session_has dunst; then
             dunst 9>&- &
         fi
-        child="" switching=0
+        child="" switching=0 rescue_dir=""
         stop_child() {
             if [[ -n "$child" ]]; then
                 kill -TERM "$child" 2>/dev/null || true
                 wait "$child" 2>/dev/null || true
             fi
             rm -f -- "$PIDFILE" "$REQUEST"
+            if [[ -n "$rescue_dir" ]]; then
+                rm -f -- "$rescue_dir/config.json" "$rescue_dir/style.css"
+                rmdir -- "$rescue_dir" 2>/dev/null || true
+            fi
             exit 0
         }
         change_child() {
@@ -91,7 +113,7 @@ case "${1:-start}" in
         }
         trap stop_child TERM INT HUP
         trap change_child USR1
-        delay=1
+        delay=1 rapid_exits=0
         while :; do
             started=$SECONDS
             selected=$(mode)
@@ -99,6 +121,14 @@ case "${1:-start}" in
             if [[ "$selected" == native ]]; then
                 echo "Starting experimental native panel"
                 python "$DIR/native-shell.py" --native 9>&- &
+            elif [[ "$selected" == rescue ]] || (( rapid_exits >= 2 )); then
+                selected=rescue
+                if ! prepare_rescue; then
+                    echo "Could not prepare Waybar recovery files." >&2
+                    stop_child
+                fi
+                echo "Starting Luna OS recovery bar. Use ghost-shell normal to retry your configuration."
+                waybar -c "$rescue_dir/config.json" -s "$rescue_dir/style.css" 9>&- &
             else
                 waybar 9>&- &
             fi
@@ -108,7 +138,7 @@ case "${1:-start}" in
             if (( switching )); then
                 wait "$child" 2>/dev/null || true
                 child=""
-                delay=1
+                delay=1 rapid_exits=0
                 continue
             fi
             child=""
@@ -118,8 +148,18 @@ case "${1:-start}" in
                 delay=1
                 continue
             fi
-            (( SECONDS - started >= 30 )) && delay=1
-            echo "Waybar exited ($rc). Restarting in ${delay}s."
+            if (( SECONDS - started >= 30 )); then
+                delay=1
+                [[ "$selected" == rescue ]] || rapid_exits=0
+            elif [[ "$selected" == classic ]]; then
+                (( rapid_exits += 1 ))
+                if (( rapid_exits == 2 )); then
+                    echo "Waybar exited twice in under 30 seconds each; using recovery layout."
+                    delay=1
+                    continue
+                fi
+            fi
+            echo "Waybar ($selected) exited ($rc). Restarting in ${delay}s."
             sleep "$delay" 9>&- &
             child=$!
             wait "$child"
@@ -149,6 +189,12 @@ case "${1:-start}" in
         select_waybar && request_mode classic || exit 1
         echo "Waybar requested."
         ;;
+    rescue)
+        [[ -n "${WAYLAND_DISPLAY:-}" ]] || { echo "A Wayland session is required." >&2; exit 1; }
+        command -v waybar >/dev/null || { echo "Waybar is not installed." >&2; exit 1; }
+        request_mode rescue || exit 1
+        echo "Temporary recovery bar requested. Use ghost-shell normal to retry your configuration."
+        ;;
     restart)
         request_mode "$(mode)"
         ;;
@@ -163,5 +209,5 @@ case "${1:-start}" in
         [[ ! -f "$PIDFILE" ]] || { printf 'Supervisor identity: '; cat "$PIDFILE"; }
         ;;
     logs) tail -n 100 "$LOG" ;;
-    *) echo "Usage: ghost-shell start|menu|classic|native|persist-native|persist-classic|fallback|safe|normal|preview|status|logs|restart"; exit 1 ;;
+    *) echo "Usage: ghost-shell start|menu|classic|native|persist-native|persist-classic|fallback|safe|normal|rescue|preview|status|logs|restart"; exit 1 ;;
 esac

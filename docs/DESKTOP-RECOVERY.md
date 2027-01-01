@@ -1,15 +1,27 @@
-# GhostOS Desktop Recovery
+# Luna OS desktop recovery
 
-GhostOS uses a single transparent Unseen Waybar. GhostPresence is retained
-as archived development source and is no longer launched by GhostShell.
+Luna OS uses one supervised Waybar. The `ghost-shell` command keeps its
+original name for compatibility.
 
 ## Restore Waybar
 
     ghost-shell fallback
 
-Super+Shift+B and Super+Alt+N also ensure the same bar is running. Old
-mode names are compatibility aliases, not alternative desktop shells.
-The supervisor refuses to launch a duplicate Waybar.
+Super+Shift+B and Super+Alt+N also request the normal bar. The supervisor
+refuses to take over an unmanaged Waybar or launch a second one.
+
+If Waybar exits twice in a row within 30 seconds of each launch, the
+supervisor tries a minimal, high-contrast Luna OS bar with a clock. It
+uses temporary files under the session runtime directory, leaving your
+Waybar configuration, CSS and saved preferences unchanged. You can also
+request this layout directly from a terminal in the active Hyprland session:
+
+    ghost-shell rescue
+
+Check `ghost-shell logs` for the failure, repair the normal configuration,
+then run `ghost-shell normal` to retry it. The recovery layout cannot restore
+a missing Waybar binary or a disconnected display. It is not automatically
+triggered by a process that stays alive but is hidden.
 
 ## Reload Hyprland
 
