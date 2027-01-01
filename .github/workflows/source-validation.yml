@@ -48,6 +48,14 @@ jobs:
               -o "kernel/independent/build/ci-dma/$test"
             "kernel/independent/build/ci-dma/$test"
           done
+      - name: Compare the kernel IOVA planner with the Rust reference model
+        working-directory: kernel/independent
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -O2 -I. -c tests/iova_plan_fixture.c \
+            -o build/ci-dma/iova-reference.o
+          rustc --edition=2021 -D warnings --test tests/iova_plan.rs \
+            -C link-arg=build/ci-dma/iova-reference.o -o build/ci-dma/iova-reference
+          build/ci-dma/iova-reference
       - name: Fuzz independent IOMMU firmware parsers
         run: |
           set -o pipefail
