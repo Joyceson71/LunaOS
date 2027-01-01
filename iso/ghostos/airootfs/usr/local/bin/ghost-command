@@ -23,13 +23,13 @@ ACTIONS = (
     ("tool","Developer projects","Open a local project in VS Code, terminal or files",("ghost-command","--projects")),
     ("setting","Keyboard shortcuts","Search desktop key combinations and window controls",("ghost-command","--shortcuts")),
     ("tool","Window switcher","Find, focus and restore open windows",("ghost-command","--windows")),
-    ("tool","Desktop shell preview","Preview the native GhostOS panel",("ghost-shell","preview")),
+    ("tool","Desktop shell preview","Preview the native Luna OS panel",("ghost-shell","preview")),
     ("setting","Notifications","Notification history and Do Not Disturb",("ghost-command","--notifications")),
     ("tool","GhostLab","Personal security workspace and offline practice",("ghost-command","--lab")),
     ("tool","GhostEye","Network monitor traffic connections",("ghost-eye",)),
     ("tool","GhostShield","Security audit firewall listening sockets",("ghost-shield",)),
     ("tool","GhostVault","Encrypted files password protection",("ghost-vault",)),
-    ("tool","GhostRitual","Application profiles development security workspace",("ghost-ritual",)),
+    ("tool","GhostProfiles","Application profiles development security workspace",("ghost-profiles",)),
     ("tool","GhostTrace","Recent workspace visits timeline window navigation",("ghost-trace",)),
     ("tool","GhostVoid focus mode","Hide panels and pause notifications",("ghost-void","on")),
     ("tool","Exit GhostVoid","Restore desktop panels and notification state",("ghost-void","off")),
@@ -352,7 +352,7 @@ def shortcut_rows(bindings):
     """Only display real registered keys; never execute data supplied by the compositor."""
     labels={
         (64,"RETURN"):"Open terminal",(64,"D"):"Applications",(68,"D"):"Fallback launcher",
-        (65,"D"):"Search GhostOS",(64,"E"):"File manager",(64,"B"):"Browser",
+        (65,"D"):"Search Luna OS",(64,"E"):"File manager",(64,"B"):"Browser",
         (64,"L"):"Lock session",(65,"L"):"Luna workspace",(64,"V"):"Clipboard history",
         (64,"Q"):"Close window",(65,"E"):"End desktop session",(64,"F"):"Fullscreen",
         (64,"SPACE"):"Toggle floating mode",(64,"ESCAPE"):"Power menu",
@@ -453,13 +453,13 @@ def design_module():
     return module
 
 def appearance():
-    default={"background":"#080611","surface":"#19112B","accent":"#C4A4FF","foreground":"#EFE7FF","label":"GhostOS"}
+    default={"background":"#080611","surface":"#19112B","accent":"#C4A4FF","foreground":"#EFE7FF","label":"Luna OS"}
     path=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"ghostos/active-appearance.json"
     try:
         data=json.loads(path.read_text())
         for key in ("background","surface","accent","foreground"):
             if re.fullmatch(r"#[0-9a-fA-F]{6}",str(data.get(key,""))):default[key]=data[key]
-        default["label"]=clean(data.get("label")) or "GhostOS"
+        default["label"]=clean(data.get("label")) or "Luna OS"
     except (OSError,ValueError,TypeError):pass
     return default
 
@@ -473,11 +473,9 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
     theme=appearance()
     bg,surface,accent,fg=(theme[k] for k in ("background","surface","accent","foreground"))
     config=Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")
-    current=theme.get("label","GhostOS")
+    current=theme.get("label","Luna OS")
     profiles=json.loads((config/"ghostos/desktop-profiles.json").read_text())
-    details={"haunt":"Gothic · Cinematic","spectre-core":"Ethereal · High-tech",
-             "holy-darkness":"Sacred · Cathedral","luna-drift":"Moonlit · Minimal",
-             "corpsefield":"War-torn · Grunge","celestial-phantom":"Astral · Ethereal"}
+    details={k:p.get("description", "Moonlit · Scripture") for k,p in profiles.items()}
     class Picker(Gtk.Application):
         def __init__(self):
             super().__init__(application_id="org.ghostos.GhostThemePicker")
@@ -502,7 +500,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             .footer {color:ACC;font-size:11px;}
             """.replace("SURF",surface).replace("ACC",accent).replace("BG",bg).replace("FG",fg).encode())
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),provider,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            self.win=Gtk.ApplicationWindow(application=self,title="GhostThemePicker")
+            self.win=Gtk.ApplicationWindow(application=self,title="Luna OS Themes")
             self.win.set_default_size(940,360);self.win.set_position(Gtk.WindowPosition.CENTER)
             self.win.connect("destroy",lambda *_:setattr(self,"win",None))
             self.win.connect("key-press-event",self.keys)
@@ -512,7 +510,7 @@ def theme_picker(Gtk,Gdk,GdkPixbuf):
             tag=Gtk.Label(label="ACTIVE   "+current,xalign=1);tag.get_style_context().add_class("active-tag")
             header.pack_start(title,True,True,0);header.pack_end(tag,False,False,0)
             box.pack_start(header,False,False,0)
-            sub=Gtk.Label(label="Six complete desktop identities. Select a theme to apply its matching wallpaper and UI.",xalign=0)
+            sub=Gtk.Label(label="Six Scripture-inspired themes. Select a theme to apply its matching wallpaper and UI.",xalign=0)
             sub.get_style_context().add_class("subtitle");box.pack_start(sub,False,False,0)
             self.entry=Gtk.SearchEntry();self.entry.set_placeholder_text("Find a theme…")
             self.entry.connect("changed",self.filter_cards);self.entry.connect("activate",self.activate_search)
@@ -983,7 +981,7 @@ def control_center(Gtk,Gdk,GLib,start_page="controls"):
             self.combo(q,"motion","Window animations",[("auto","Automatic"),("on","Enabled"),("off","Disabled")])
             self.links(q,[("Performance report",["kitty","--hold","ghost-performance"]),("Hardware information",["kitty","--hold","ghost-hardware"])])
             looks=self.page("appearance","Appearance")
-            a=self.card(looks,"Six GhostOS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
+            a=self.card(looks,"Six Luna OS identities","Wallpaper, Waybar, sidebar and application colours switch together.")
             self.links(a,[("Choose theme",["ghost-theme","menu"]),("Desktop mode",["ghost-shell","menu"])])
             desktop=self.card(looks,"Desktop preferences","Persistent preferences; the same controls are used by the command line and desktop session.")
             self.combo(desktop,"sidebar","Hover sidebar",[("on","Enabled"),("off","Disabled")])
@@ -1260,7 +1258,7 @@ LAB_ACTIONS={
     "shield":("ghost-shield",),
     "eye":("ghost-eye",),
     "vault":("ghost-vault",),
-    "ritual":("ghost-ritual",),
+    "ritual":("ghost-profiles",),
     "terminal":("kitty",),
     "packets":("wireshark",),
 }
@@ -1345,7 +1343,7 @@ def lab_panel(Gtk,Gdk,GLib):
             for label,desc,key in (("GhostShield","Review local security posture and listening services","shield"),
                 ("GhostEye","Inspect local connections and network activity","eye"),
                 ("GhostVault","Encrypt and recover your own files","vault"),
-                ("GhostRitual","Launch your existing application profiles","ritual"),
+                ("GhostProfiles","Launch your existing application profiles","ritual"),
                 ("Terminal","Open a normal terminal; no commands run automatically","terminal"),
                 ("Wireshark","Open packet analysis if installed","packets")):
                 row=Gtk.Box(spacing=12);row.get_style_context().add_class("card")
@@ -1652,7 +1650,7 @@ def main():
             self.win.connect("destroy",self.closed);self.win.connect("key-press-event",self.key)
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);box.set_border_width(18);self.win.add(box)
             header=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=10)
-            title=Gtk.Label(label="Developer projects" if args.projects else "Open windows" if args.windows else "Applications" if args.overview else "Search GhostOS",xalign=0)
+            title=Gtk.Label(label="Developer projects" if args.projects else "Open windows" if args.windows else "Applications" if args.overview else "Search Luna OS",xalign=0)
             title.get_style_context().add_class("title")
             tag=Gtk.Label(label=theme["label"],xalign=1)
             tag.get_style_context().add_class("subtitle")

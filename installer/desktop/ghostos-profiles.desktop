@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GhostProfiles
+Comment=Launch editable application profiles
+Exec=ghost-profiles
+Icon=ghostos
+Terminal=false
+Categories=Utility;

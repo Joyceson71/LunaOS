@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ ! -f /etc/ghostos-release ]] &&
    [[ "${1:-}" != "--prepare" ]]; then
-    echo "Run this utility inside GhostOS."
+    echo "Run this utility inside Luna OS."
     exit 1
 fi
 
@@ -21,6 +21,38 @@ FILE="$DIR/themes.json"
 ACTIVE="$DIR/active-theme"
 PALETTE="$DIR/wallpaper-palette.json"
 HELPER="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+# Internal refresh callback: the caller retains the theme lock.
+if [[ "${1:-}" == --refresh ]]; then
+    # Load the shared session-aware process helper (repository, packaged or live profile).
+    process_helper="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)/../config/ghostos/session-process.sh"
+    if [[ ! -r "$process_helper" ]]; then process_helper=/usr/share/ghostos/desktop-defaults/config/ghostos/session-process.sh; fi
+    if [[ ! -r "$process_helper" ]]; then process_helper="${XDG_CONFIG_HOME:-$HOME/.config}/ghostos/session-process.sh"; fi
+    [[ -r "$process_helper" ]] || { echo "Luna OS session helper missing." >&2; exit 1; }
+    source "$process_helper"
+    theme="${2:?Missing theme}"
+    jq -e --arg t "$theme" 'has($t)' "$FILE" >/dev/null
+    WALL="${3:-$("$HELPER/ghost-wallpaper" default "$theme")}"
+# REFRESH RUNNING DESKTOP
+
+hyprctl reload >/dev/null
+
+ghost_session_signal kitty USR1
+ghost_session_signal waybar USR2
+# Refresh the native shell through IPC after the palette is committed.
+if command -v qs >/dev/null 2>&1; then
+    timeout 2 qs ipc -c ghostos call presence refreshTheme >/dev/null 2>&1 || true
+fi
+
+if ghost_session_has dunst; then
+    ghost_session_signal dunst TERM
+    nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
+fi
+
+"$HELPER/ghost-render-wallpaper" "$WALL"
+notify-send "Luna Theme" "Activated: $theme" || true
+echo "[OK] Active theme: $theme"
+    exit 0
+fi
 AUTO=0
 
 mkdir -p "$DIR"
@@ -32,8 +64,8 @@ fi
 
 test -f "$FILE"
 
-current=$(cat "$ACTIVE" 2>/dev/null || echo haunt)
-jq -e --arg t "$current" 'has($t)' "$FILE" >/dev/null || current=haunt
+current=$(cat "$ACTIVE" 2>/dev/null || echo luna-drift)
+jq -e --arg t "$current" 'has($t)' "$FILE" >/dev/null || current=luna-drift
 
 # Use the wallpaper library's canonical order for every theme selector.
 mapfile -t themes < <("$HELPER/ghost-wallpaper" list | sed 's/\.png$//')
@@ -91,7 +123,7 @@ case "${1:-menu}" in
         ;;
 
     reset)
-        theme="haunt"
+        theme="luna-drift"
         ;;
 
     *)
@@ -111,6 +143,9 @@ DEFAULT_WALL="/usr/share/backgrounds/ghostos/concepts/$name"
 if [[ "$PREPARE" == 0 ]]; then
     DEFAULT_WALL=$("$HELPER/ghost-wallpaper" default "$theme")
 fi
+if [[ "${GHOST_THEME_GENERATE:-0}" == 1 && -n "${GHOST_THEME_STAGE_WALL:-}" ]]; then
+    DEFAULT_WALL="$GHOST_THEME_STAGE_WALL"
+fi
 WALL="$DEFAULT_WALL"
 
 if [[ "$PREPARE" == 0 && ! -s "$WALL" ]]; then
@@ -122,6 +157,22 @@ refresh_wallpaper() {
 if [[ "$PREPARE" == 0 && "${1:-}" == wallpaper ]]; then
     refresh_wallpaper
     exit
+fi
+# Prepare all managed files in isolation before publishing any of them.
+if [[ "${GHOST_THEME_GENERATE:-0}" != 1 ]]; then
+    args=("$CONFIG" "$HELPER/ghost-theme" "$theme" "$WALL" "$PREPARE")
+    if (( AUTO )); then args+=("${2:?Image required for auto preparation}"); fi
+    transaction="$DIR/theme-transaction.py"
+    if [[ ! -s "$transaction" ]]; then
+        transaction="$HELPER/../config/ghostos/theme-transaction.py"
+    fi
+    if [[ ! -s "$transaction" ]]; then
+        transaction=/usr/share/ghostos/desktop-defaults/config/ghostos/theme-transaction.py
+    fi
+    [[ -s "$transaction" ]] || { echo "Luna OS theme transaction helper missing." >&2; exit 1; }
+    python "$transaction" "${args[@]}"
+    if (( ! PREPARE )); then rm -f -- "$DIR/wallpaper-override"; fi
+    exit 0
 fi
 if (( AUTO )); then
     # Explicit image path is accepted only for isolated preparation tests.
@@ -151,14 +202,14 @@ print(sel,colors)
 COLORS
 )
 mkdir -p "$CONFIG"/{kitty,rofi,waybar,dunst,hypr/modules}
-LABEL="THE HAUNT"
+LABEL="LUNA DRIFT"
 LAUNCH_WIDTH=760
 COLS=2
 ROUNDING=3
 GAP=12
 if [[ -s "$PROFILE_FILE" ]]; then
-    read -r LAUNCH_WIDTH COLS ROUNDING GAP < <(jq -r --arg t "$theme" '(.[$t] // .haunt) | [.launcher_width,.columns,.rounding,.gap] | @tsv' "$PROFILE_FILE")
-    LABEL=$(jq -r --arg t "$theme" '(.[$t] // .haunt).label | ascii_upcase' "$PROFILE_FILE")
+    read -r LAUNCH_WIDTH COLS ROUNDING GAP < <(jq -r --arg t "$theme" '(.[$t] // .["luna-drift"]) | [.launcher_width,.columns,.rounding,.gap] | @tsv' "$PROFILE_FILE")
+    LABEL=$(jq -r --arg t "$theme" '(.[$t] // .["luna-drift"]).label | ascii_upcase' "$PROFILE_FILE")
 fi
 
 # KITTY
@@ -226,7 +277,7 @@ mainbox {
     children: [ textbox-ghostheader, inputbar, message, listview, textbox-ghostfooter ];
 }
 textbox-ghostheader {
-    str: "󰊠   GhostOS  ·  $LABEL";
+    str: "☾   Luna OS  ·  $LABEL";
     text-color: $ACCENT;
     font: "DejaVu Sans Bold 14";
     expand: false;
@@ -424,29 +475,4 @@ fi
 if [[ "$PREPARE" == 1 ]]; then
     echo "[OK] Default theme prepared: $theme"
     exit 0
-fi
-
-# REFRESH RUNNING DESKTOP
-
-hyprctl reload >/dev/null
-
-pkill -USR1 -x -u "$(id -u)" kitty || true
-pkill -USR2 -x -u "$(id -u)" waybar || true
-# Refresh the native shell through IPC after the palette is committed.
-if command -v qs >/dev/null 2>&1; then
-    timeout 2 qs ipc -c ghostos call presence refreshTheme >/dev/null 2>&1 || true
-fi
-
-if pgrep -x -u "$(id -u)" dunst >/dev/null; then
-    pkill -x -u "$(id -u)" dunst || true
-    nohup dunst 9>&- >/dev/null 2>&1 </dev/null &
-fi
-
-if (( AUTO )); then
-    echo "[OK] Wallpaper palette applied"
-else
-    refresh_wallpaper
-    rm -f -- "$DIR/wallpaper-override"
-    notify-send "GhostTheme" "Activated: $theme" || true
-    echo "[OK] Active theme: $theme"
 fi

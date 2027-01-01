@@ -3,9 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const labels = Object.freeze({
-  'haunt': 'The Haunt', 'spectre-core': 'Spectre Core',
-  'holy-darkness': 'Holy Darkness', 'luna-drift': 'Luna Drift',
-  'corpsefield': 'Corpsefield', 'celestial-phantom': 'Celestial Phantom'
+  "luna-drift": "Luna Drift",
+  "faithful-witness": "Faithful Witness",
+  "lesser-light": "Lesser Light",
+  "moonlit-refuge": "Moonlit Refuge",
+  "night-of-praise": "Night of Praise",
+  "eternal-light": "Eternal Light"
 });
 function desktopKey(raw) {
   try {
@@ -16,14 +19,14 @@ function desktopKey(raw) {
 }
 function desktopTheme(raw) {
   const key = desktopKey(raw);
-  return key ? 'GhostOS · ' + labels[key] : null;
+  return key ? 'Luna OS · ' + labels[key] : null;
 }
 function activate(context) {
   const vscode = require('vscode');
   const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'ghostos');
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 5);
-  status.text = '$(files) GhostOS';
-  status.tooltip = 'Open GhostOS Developer Workspace';
+  status.text = '$(files) Luna OS';
+  status.tooltip = 'Open Luna OS Developer Workspace';
   status.command = 'ghostos.welcome';
   status.show();
   context.subscriptions.push(status, vscode.commands.registerCommand('ghostos.welcome', () =>
@@ -50,7 +53,7 @@ function activate(context) {
         await set('iconTheme', 'ghostos-files-' + key);
         await set('productIconTheme', 'ghostos-symbols');
       }
-      status.tooltip = 'GhostOS Developer Workspace · ' + labels[key];
+      status.tooltip = 'Luna OS Developer Workspace · ' + labels[key];
     } catch (_) { /* missing desktop configuration: preserve editor theme */ }
   }
   function schedule() { clearTimeout(timer); timer = setTimeout(sync, 200); }
