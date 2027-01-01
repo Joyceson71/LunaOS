@@ -97,14 +97,34 @@ with tempfile.TemporaryDirectory() as tmp:
     # Stub the live renderer even when Quickshell is installed on the host.
     # Exercise the IPC priority without launching a real compositor client.
     qs = bin_dir / "qs"
-    qs.write_text('#!/bin/bash\nprintf "qs %s\\n" "$*" >> "$EVENTS"\n[[ "$1" == ipc ]]\n')
+    qs.write_text(r"""#!/bin/bash
+printf "qs %s\n" "$*" >> "$EVENTS"
+if [[ "$1" == ipc ]]; then
+    if [[ -e "$EVENTS.pending" && ! -e "$EVENTS.started" ]]; then
+        echo "Not ready to accept queries yet."
+    else
+        echo accepted
+    fi
+elif [[ "$1" == -p ]]; then
+    touch "$EVENTS.started"
+fi
+""")
     qs.chmod(0o755)
     live_config = config / "quickshell/luna-wallpaper"
     assert (live_config / "shell.qml").is_file()
     subprocess.run(render, env=env, check=True)
     requests = log.read_text().splitlines()
     expected = f"qs ipc -p {live_config} call wallpaper select {img}"
-    assert requests and all(request == expected for request in requests), requests
+    assert requests == [expected], requests
+    assert not (base / "ready").exists(), "Live IPC must not start the fallback daemon"
+    # A zero exit code is not an acknowledgement. Retry only after one startup.
+    (base / "events.pending").touch()
+    log.write_text("")
+    subprocess.run(render, env=env, check=True)
+    requests = log.read_text().splitlines()
+    assert requests.count(f"qs -p {live_config}") == 1, requests
+    assert requests[0] == requests[-1] == expected and len(requests) >= 3, requests
+    assert (base / "events.started").exists()
     assert not (base / "ready").exists(), "Live IPC must not start the fallback daemon"
     # Disable live rendering only in this temporary config to exercise the
     # fallback independently of the installed host programs.
