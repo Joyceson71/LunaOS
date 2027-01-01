@@ -211,6 +211,7 @@ PY
 
 check "Live-boot regression checks" python scripts/check-live-regressions.py
 check "Luna OS boot identity and compatibility" python -B scripts/check-luna-boot-branding.py
+check "Installed Luna OS visual migration and rollback" python -B scripts/check-luna-installed-branding.py
 check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
 check "Theme staging and rollback" python -B scripts/check-theme-transaction.py

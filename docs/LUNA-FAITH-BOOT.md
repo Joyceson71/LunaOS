@@ -26,6 +26,33 @@ SDDM and Plymouth theme metadata and all three GRUB fonts with the artwork.
 This does not activate a GRUB theme, regenerate an initramfs or update console
 banners. A separate, reviewed deployment is required for those steps.
 
+## Updating an existing managed GRUB installation
+
+The older Visitor deployment keeps a separate active menu, graphical preview,
+plain-text fallback and theme under `/boot/grub`. The distributor setting in
+`/etc/default/grub` is not the text shown by an already generated menu.
+Use the visual updater only for this managed layout, from a reviewed checkout:
+
+    python3 -B scripts/check-luna-installed-branding.py
+    sudo /usr/bin/python3 -I -B scripts/luna-installed-branding.py
+
+The second command checks the three existing menus and proposed menus without
+installing the new visuals. It refuses unknown layouts, unexpected menu titles
+and unsafe files. With administrator approval, use the same command with
+`--apply`. It first verifies a private backup under `/var/backups/luna-visual-*`
+and then replaces only recognized labels, theme assets and console banners.
+The original version, kernel paths, arguments, entry IDs, shortcuts and timeout
+remain unchanged. Older Visitor loaders use an existing 20-pixel headline font.
+
+The backup manifest lists the before and after SHA-256 digests; a null before
+value means the file was absent. A handled failure restores the originals and
+checks their contents. Do not run a second boot configuration tool in parallel.
+The installer does not reinstall GRUB, change firmware entries, restart SDDM,
+reboot or rebuild an initramfs. The new Plymouth files are staged on disk only.
+A subsequent login or reboot is needed to inspect the visuals in use. The
+older Visitor deployment helper may refuse a stale backup after a refresh;
+do not force activation or restore from an older copy.
+
 ## Reproduce (repository only)
 
 Run from the isolated worktree, with Pillow, GRUB tools, QEMU, OVMF and mtools:
