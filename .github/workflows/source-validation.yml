@@ -17,7 +17,7 @@ jobs:
       - name: Install static validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev python3-gi gir1.2-glib-2.0 dbus playerctl
+          sudo apt-get install -y qemu-system-x86 grub-pc-bin xorriso lua5.4 jq python3-yaml python3-pil python-is-python3 grub-common gnupg bubblewrap nftables clang libclang-rt-dev python3-gi gir1.2-glib-2.0 dbus playerctl
       - name: Validate source and security regressions without private build inputs
         run: PATH=/usr/bin:$PATH bash scripts/validate-release.sh --source-only
       - name: Native system tray protocol regression
@@ -30,6 +30,22 @@ jobs:
           make -C kernel/independent check sdk-examples sdk-wide
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" runtime-link-examples isolation-example memory-next-example security-example
           make -C kernel/independent/sdk BUILD="$PWD/kernel/independent/build/sdk" pie APP="$PWD/kernel/independent/sdk/examples/heap.c" OUT="$PWD/kernel/independent/build/sdk/pieheap.elf"
+      - name: Boot the independent kernel without host disks or networking
+        working-directory: kernel/independent
+        timeout-minutes: 3
+        run: |
+          make -j2 test-iso
+          rc=0
+          timeout --kill-after=2s 60s qemu-system-x86_64 \
+            -machine q35 -accel tcg -cpu max -smp 1 -m 128 \
+            -nodefaults -display none -serial stdio -monitor none -nic none -no-reboot \
+            -device isa-debug-exit,iobase=0xf4,iosize=4 \
+            -cdrom build/ghost-native-test.iso -boot d > build/boot.log 2>&1 || rc=$?
+          tail -n 40 build/boot.log
+          # The test image writes 0x10 to isa-debug-exit, yielding status 33.
+          test "$rc" -eq 33
+          grep -q '^GHOST_NATIVE_BOOT_OK ' build/boot.log
+          ! grep -q '^GHOST_NATIVE_PANIC' build/boot.log
       - name: Fuzz native ELF parser and relocation planner
         run: bash kernel/independent/elf_fuzz.sh
       - name: Validate independent DMA mapping plan and ring bounds
