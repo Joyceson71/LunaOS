@@ -6,12 +6,16 @@ import Quickshell.Wayland
 ShellRoot {
     id: root
     property string requested: ""
+    readonly property string videoDirectory: Quickshell.env("LUNA_WALLPAPER_VIDEO") === "0"
+        ? "" : "file://" + Quickshell.env("HOME") + "/.local/share/luna-wallpapers/"
+    property string videoState: ""
     property string settled: ""
     property string failure: ""
     property real motionPhase: 0
     property int motionFrames: 0
     IpcHandler {
         target: "wallpaper"
+        function videoStatus(): string { return root.videoState }
         function status(): string { return root.settled }
         function select(path: string): string {
             root.failure = ""
@@ -106,6 +110,7 @@ ShellRoot {
                     onTriggered: {
                         // Ten-second seamless loop with multiple faster moving flows.
                         scene.phase = (Date.now() % 10000) * 2 * Math.PI / 10000
+                        root.videoState = scene.front.videoState
                         root.motionPhase = scene.phase
                         root.motionFrames = (root.motionFrames + 1) % 1000000
                     }
@@ -113,6 +118,7 @@ ShellRoot {
                 CinematicScene {
                     id: first
                     anchors.fill: parent
+                    videoDirectory: root.videoDirectory
                     phase: scene.phase
                     visible: scene.active === 0 || (scene.loading === 0 && transition.running)
                     z: scene.loading === 0 ? 2 : 1
@@ -124,6 +130,7 @@ ShellRoot {
                 CinematicScene {
                     id: second
                     anchors.fill: parent
+                    videoDirectory: root.videoDirectory
                     phase: scene.phase
                     visible: scene.active === 1 || (scene.loading === 1 && transition.running)
                     z: scene.loading === 1 ? 2 : 1

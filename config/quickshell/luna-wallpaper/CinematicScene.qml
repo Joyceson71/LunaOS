@@ -3,6 +3,16 @@ import QtQuick
 Item {
     id: frame
     property string requestedPath: ""
+    property string videoDirectory: ""
+    readonly property var films: ({
+        "luna-drift": "lost-dimension",
+        "faithful-witness": "silent-abyss",
+        "lesser-light": "event-horizon",
+        "moonlit-refuge": "phantom-valley",
+        "night-of-praise": "fractured-reality",
+        "eternal-light": "celestial-sanctuary"
+    })
+    readonly property string videoState: movie.item ? movie.item.status : ""
     property string themeKey: ""
     property int styleIndex: -1
     property real phase: 0
@@ -47,6 +57,17 @@ Item {
                 } else frame.failed(frame.requestedPath)
             }
         }
+    }
+    // Use the same two slots as the image transition. No third player is
+    // created on repeated shortcuts; unloading a slot also stops its decoder.
+    Loader {
+        id: movie
+        anchors.fill: parent
+        z: 1
+        active: frame.visible && frame.themeKey !== "" && frame.videoDirectory !== ""
+        source: "VideoLayer.qml"
+        opacity: frame.reveal
+        onLoaded: item.clip = frame.videoDirectory + frame.films[frame.themeKey] + ".mp4"
     }
     ShaderEffect {
         anchors.fill: parent

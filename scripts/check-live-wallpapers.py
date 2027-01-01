@@ -19,6 +19,12 @@ for theme in themes:
         im.verify()
     assert (root / "branding/wallpapers/concepts" / (theme + ".png")).is_file()
     assert '"' + theme + '"' in scene
+videos = (directory / "VideoLayer.qml").read_text()
+assert set(re.findall(r'^\s*"([\w-]+)": "[\w-]+",?$', scene, re.M)) == themes
+assert "videoStatus()" in shell and "LUNA_WALLPAPER_VIDEO" in shell
+assert "frame.visible" in scene and "frame.themeKey" in scene and "frame.reveal" in scene
+assert "MediaPlayer.Infinite" in videos and "onVideoFrameChanged" in videos
+assert "onErrorOccurred" in videos and "stop()" in videos
 assert "ShaderEffect" in scene and "ambient.frag.qsb" in scene
 shader = (directory / "ambient.frag").read_text()
 assert "vec4 flow(" in shader and "driftingMist(" in shader and "aurora" in shader
