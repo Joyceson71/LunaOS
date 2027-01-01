@@ -215,6 +215,7 @@ check "Luna OS boot image safeguards" python -B scripts/check-luna-boot-image-fi
 check "Installed Luna OS visual migration and rollback" python -B scripts/check-luna-installed-branding.py
 check "Installed locale compatibility" python scripts/check-locale.py
 check "Theme configuration regressions" python scripts/check-themes.py
+check "Cinematic live wallpaper assets" python scripts/check-live-wallpapers.py
 check "Theme staging and rollback" python -B scripts/check-theme-transaction.py
 check "Shell supervisor lifecycle" python -B scripts/check-shell-lifecycle.py
 check "Native panel telemetry and monitor state" python -B scripts/check-native-state.py
